@@ -1,24 +1,35 @@
-export interface ScrollVehicleFrame {
-  /** Horizontal offset in vw units */
-  xVw: number;
-  /** Vertical perspective offset in vh units */
-  yVh: number;
-  /** Perspective depth scale */
+export interface RoadDriveFrame {
+  /** Normalized image X coordinate (0..1) of the car's rear-wheel ground contact point */
+  imgX: number;
+  /** Normalized image Y coordinate (0..1) of the car's rear-wheel ground contact point */
+  imgY: number;
+  /** True vanishing-point perspective scale (1.0 in foreground -> ~0.18 at palace archway) */
   scale: number;
-  /** Velocity-reactive chassis pitch in degrees */
+  /** Subtle chassis roll/bank angle in degrees following road turns */
+  turnRollDeg: number;
+  /** 3D perspective yaw in degrees so the car visibly turns around the road bends */
+  turnYawDeg: number;
+  /** Velocity-reactive longitudinal suspension pitch in degrees */
   pitchDeg: number;
-  /** Vertical suspension settle offset in px */
+  /** Subtle cobblestone suspension bounce in px */
   suspensionY: number;
-  /** Lamp flare intensity (brake lights or headlights) between 0 and 1 */
+  /** Ruby tail/brake lamp glow intensity (0..1) */
   lampIntensity: number;
-  /** Volumetric beam opacity (for footer headlights) between 0 and 1 */
-  beamOpacity: number;
-  /** Ground contact shadow scale */
+  /** Golden archway & headlight ambient wash opacity (0..1) */
+  archGlowOpacity: number;
+  /** Contact shadow scale matching car perspective */
   shadowScale: number;
-  /** Ground contact shadow opacity */
+  /** Contact shadow opacity softening in distant archway glow */
   shadowOpacity: number;
-  /** Opacity between 0 and 1 */
+  /** Car opacity (remains warmly visible inside the illuminated archway) */
   opacity: number;
+}
+
+export interface ViewportPoint {
+  xPx: number;
+  yPx: number;
+  renderedW: number;
+  renderedH: number;
 }
 
 export interface CountdownParts {
@@ -26,30 +37,31 @@ export interface CountdownParts {
   hours: string;
   mins: string;
   secs: string;
-  isComplete: boolean;
 }
 
-export interface CalendarEventInput {
+export interface CalendarEventSpec {
   id: string;
-  title: string;
+  name: string;
+  venueName: string;
+  venueNote: string;
+  attire: string;
+  mapUrl: string;
   startIso: string;
   endIso: string;
-  location: string;
-  description: string;
 }
 
-export function clamp(value: number, min: number, max: number): number {
-  if (Number.isNaN(value)) return min;
-  return Math.min(max, Math.max(min, value));
+export function clamp(val: number, min: number, max: number): number {
+  if (Number.isNaN(val)) return min;
+  return Math.min(max, Math.max(min, val));
 }
 
 export function lerp(start: number, end: number, t: number): number {
   return start + (end - start) * t;
 }
 
-export function easeInOutCubic(t: number): number {
+export function easeInOutSine(t: number): number {
   const c = clamp(t, 0, 1);
-  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+  return -(Math.cos(Math.PI * c) - 1) / 2;
 }
 
 export function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -58,8 +70,8 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Frame-rate independent exponential smoothing for visual motion inertia
- * (never blocks or slows down native browser scrolling).
+ * Exponential frame-rate-independent damping that converges cleanly in
+ * both forward (scroll down) and reverse (scroll up) directions.
  */
 export function damp(
   current: number,
@@ -69,146 +81,221 @@ export function damp(
   epsilon = 0.0004
 ): number {
   const safeDt = clamp(dtSeconds, 0, 0.1);
-  const next = lerp(current, target, 1 - Math.exp(-lambda * safeDt));
+  const factor = 1 - Math.exp(-lambda * safeDt);
+  const next = lerp(current, target, factor);
   return Math.abs(target - next) <= epsilon ? target : next;
 }
 
 /**
- * Computes subtle chassis pitch from instantaneous scroll velocity
- * (positive velocity = scrolling down / forward, negative = scrolling up / reverse).
+ * Maps scroll velocity (signed progress delta) into subtle vehicle suspension pitch.
  */
 export function computeScrollVelocityPitch(
   velocity: number,
   maxDeg: number,
   direction: 1 | -1
 ): number {
-  const pitch = clamp(velocity * 12 * direction, -maxDeg, maxDeg);
-  return pitch === 0 ? 0 : pitch;
+  const pitch = clamp(velocity * 10 * direction, -maxDeg, maxDeg);
+  return Object.is(pitch, -0) ? 0 : pitch;
 }
 
-/**
- * Top Hero Convertible (Rear 3/4 facing forward-right):
- * Fully scroll-scrubbed forward/reverse along the cobblestone road curve.
- * - progress = 0 (top of page): parked dead-center in foreground (0vw, 0vh, scale 1.0)
- * - scroll DOWN (0 -> 1): drives smoothly forward-right into the glowing palace archway
- * - scroll UP (1 -> 0): reverses smoothly back out along the exact same perspective curve
- */
-export function computeHeroScrollFrame(
-  progress: number,
-  velocity = 0,
-  isMobile = false
-): ScrollVehicleFrame {
-  const p = clamp(progress, 0, 1);
-  const curve = easeInOutCubic(p);
-  const speedMag = clamp(Math.abs(velocity) * 8, 0, 1);
-
-  const endX = isMobile ? 14 : 18;
-  const endY = isMobile ? -13 : -16;
-  const endScale = isMobile ? 0.54 : 0.48;
-
-  const scale = lerp(1, endScale, Math.pow(p, 0.92));
-  const opacity = p < 0.78 ? 1 : lerp(1, 0.22, (p - 0.78) / 0.22);
-
-  // Subtle chassis squat when accelerating forward or reversing
-  const pitchDeg = computeScrollVelocityPitch(velocity, 1.55, -1);
-  const suspensionY = clamp(Math.abs(velocity) * 14, 0, 2.5);
-
-  // Brake lights glow warmer when reversing/slowing to rest, softer while cruising forward
-  const brakeBoost = velocity < -0.005 ? 0.42 : speedMag < 0.12 && p < 0.08 ? 0.18 : 0;
-  const lampIntensity = clamp(0.42 + brakeBoost + speedMag * 0.25, 0.3, 1);
-
-  return {
-    xVw: lerp(0, endX, curve),
-    yVh: lerp(0, endY, curve),
-    scale,
-    pitchDeg,
-    suspensionY,
-    lampIntensity,
-    beamOpacity: lerp(0.36, 0.14, p),
-    shadowScale: clamp(scale, 0.42, 1),
-    shadowOpacity: lerp(0.86, 0.28, p),
-    opacity,
-  };
-}
-
-/**
- * Bottom Footer Roadster (Front 3/4 facing forward-left):
- * Fully scroll-scrubbed forward/reverse emerging out of the right-side palace archway.
- * - progress = 0 (entering countdown section): distant upper-right along archway road
- * - scroll DOWN (0 -> 1): sweeps forward-left & grows into exact foreground center (0vw, 0vh, scale 1.0)
- * - scroll UP (1 -> 0): reverses seamlessly back toward the palace archway curve
- */
-export function computeFooterScrollFrame(
-  progress: number,
-  velocity = 0,
-  isMobile = false
-): ScrollVehicleFrame {
-  const p = clamp(progress, 0, 1);
-  const curve = easeInOutCubic(p);
-
-  const startX = isMobile ? 54 : 44;
-  const startY = isMobile ? -10 : -14;
-  const startScale = isMobile ? 0.56 : 0.5;
-
-  const scale = lerp(startScale, 1, curve);
-  const opacity = lerp(0.18, 1, smoothstep(0, 0.28, p));
-  const pitchDeg = computeScrollVelocityPitch(velocity, 1.65, -1);
-  const suspensionY = clamp(Math.abs(velocity) * 14, 0, 2.6);
-
-  return {
-    xVw: lerp(startX, 0, curve),
-    yVh: lerp(startY, 0, curve),
-    scale,
-    pitchDeg,
-    suspensionY,
-    lampIntensity: lerp(0.28, 0.92, smoothstep(0.05, 0.85, p)),
-    beamOpacity: lerp(0.06, 0.36, smoothstep(0.1, 0.9, p)),
-    shadowScale: clamp(scale, 0.45, 1),
-    shadowOpacity: lerp(0.26, 0.86, curve),
-    opacity,
-  };
-}
-
-/**
- * Computes zero-padded countdown components without DOM layout queries.
- */
-export function formatCountdownParts(targetMs: number, nowMs: number): CountdownParts {
-  const diff = Math.max(0, targetMs - nowMs);
-  const days = Math.floor(diff / 86400000);
-  const hours = Math.floor((diff % 86400000) / 3600000);
-  const mins = Math.floor((diff % 3600000) / 60000);
-  const secs = Math.floor((diff % 60000) / 1000);
-
-  return {
-    days: String(days).padStart(2, '0'),
-    hours: String(hours).padStart(2, '0'),
-    mins: String(mins).padStart(2, '0'),
-    secs: String(secs).padStart(2, '0'),
-    isComplete: diff === 0,
-  };
-}
-
-function toIcsUtcStamp(iso: string): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
+function cubicBezier(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const mt = 1 - t;
   return (
-    d.getUTCFullYear() +
-    pad(d.getUTCMonth() + 1) +
-    pad(d.getUTCDate()) +
-    'T' +
-    pad(d.getUTCHours()) +
-    pad(d.getUTCMinutes()) +
-    pad(d.getUTCSeconds()) +
-    'Z'
+    mt * mt * mt * p0 +
+    3 * mt * mt * t * p1 +
+    3 * mt * t * t * p2 +
+    t * t * t * p3
+  );
+}
+
+function cubicBezierDeriv(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const mt = 1 - t;
+  return (
+    3 * mt * mt * (p1 - p0) +
+    6 * mt * t * (p2 - p1) +
+    3 * t * t * (p3 - p2)
   );
 }
 
 /**
- * Generates an RFC 5545 compliant .ics calendar payload for an individual wedding event.
+ * Projects a normalized image coordinate (0..1, 0..1) into exact CSS pixels
+ * inside a container using `object-fit: cover` and `object-position`.
+ * Keeps the vintage car's tires pixel-locked to the cobblestone road on every screen size.
  */
-export function buildEventIcs(event: CalendarEventInput): string {
-  const escapeIcs = (text: string) =>
-    text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+export function projectImagePointToViewport(
+  imgX: number,
+  imgY: number,
+  containerW: number,
+  containerH: number,
+  imgAspect = 16 / 9,
+  objPosX = 0.5,
+  objPosY = 1.0
+): ViewportPoint {
+  const safeW = Math.max(1, containerW);
+  const safeH = Math.max(1, containerH);
+  const containerAspect = safeW / safeH;
+
+  let renderedW: number;
+  let renderedH: number;
+  if (containerAspect > imgAspect) {
+    renderedW = safeW;
+    renderedH = safeW / imgAspect;
+  } else {
+    renderedH = safeH;
+    renderedW = safeH * imgAspect;
+  }
+
+  const offsetX = (safeW - renderedW) * objPosX;
+  const offsetY = (safeH - renderedH) * objPosY;
+
+  return {
+    xPx: offsetX + imgX * renderedW,
+    yPx: offsetY + imgY * renderedH,
+    renderedW,
+    renderedH,
+  };
+}
+
+/**
+ * Unified road-following perspective drive curve used IDENTICALLY by both
+ * the Top Hero scene and Bottom Countdown Footer scene.
+ *
+ * Traces the exact cobblestone S-curve of `hero_palace_road_1794855675093.jpg`:
+ * - Follows the road centerline cubic Bezier from foreground cobblestones to the
+ *   illuminated golden palace archway (imgX ≈ 0.715, imgY ≈ 0.592).
+ * - Applies true camera perspective depth foreshortening (scale 1.0 -> ~0.19)
+ *   matching the brass lamp posts and archway height.
+ * - Computes exact tangent heading along the S-curve so the car steers right into
+ *   the mid-road bend and smoothly counter-steers left into the palace archway.
+ */
+export function computeRoadDriveFrame(
+  progress: number,
+  velocity: number,
+  isMobile: boolean
+): RoadDriveFrame {
+  const p = clamp(progress, 0, 1);
+  // Smooth road traversal parameter with slight world-depth ease so foreground feels lively
+  // and distant approach slows naturally in perspective
+  const u = lerp(p, easeInOutSine(p), 0.45);
+  const speedMag = clamp(Math.abs(velocity) * 7, 0, 1);
+
+  // Road centerline cubic Bezier in normalized image coordinates (16:9 palace road)
+  // Desktop starts centered on wide foreground road; mobile starts slightly right so full
+  // S-curve + archway stays cleanly framed inside 390px portrait viewports.
+  const x0 = isMobile ? 0.578 : 0.478;
+  const y0 = isMobile ? 0.945 : 0.952;
+  const x1 = isMobile ? 0.608 : 0.528;
+  const y1 = 0.778;
+  const x2 = isMobile ? 0.688 : 0.692;
+  const y2 = 0.672;
+  const x3 = isMobile ? 0.696 : 0.708;
+  const y3 = 0.586;
+
+  const imgX = cubicBezier(x0, x1, x2, x3, u);
+  const imgY = cubicBezier(y0, y1, y2, y3, u);
+
+  // Tangent vector along the road curve -> heading angle relative to straight up (-Y)
+  const dx = cubicBezierDeriv(x0, x1, x2, x3, u);
+  const dy = cubicBezierDeriv(y0, y1, y2, y3, u);
+  const headingRad = Math.atan2(dx, Math.max(0.001, -dy));
+  const headingDeg = (headingRad * 180) / Math.PI;
+
+  // Baseline car illustration naturally faces ~19° forward-right
+  const baselineHeadingDeg = isMobile ? 16 : 20;
+  const turnDeltaDeg = headingDeg - baselineHeadingDeg;
+
+  // True vanishing-point perspective law: apparent size scales linearly with (imgY - horizonY)
+  const horizonY = 0.542;
+  const rawDepthScale = clamp((imgY - horizonY) / (y0 - horizonY), 0.11, 1);
+  const minScale = isMobile ? 0.178 : 0.148;
+  const scale = clamp(lerp(minScale, 1, (rawDepthScale - 0.11) / (1 - 0.11)), minScale, 1);
+
+  // Visible steering into road bends: gentle chassis roll + 3D yaw turn
+  const turnRollDeg = clamp(turnDeltaDeg * 0.14, -4.0, 4.6);
+  const turnYawDeg = clamp(-turnDeltaDeg * 0.7, -21, 18);
+
+  const maxPitch = isMobile ? 0.65 : 1.05;
+  const pitchDeg = computeScrollVelocityPitch(velocity, maxPitch, -1);
+
+  // Cobblestone road micro-suspension proportional to scroll movement and car scale
+  const cobbleWave = Math.sin(u * Math.PI * 10) * speedMag * 0.9 * scale;
+  const suspensionY = clamp(Math.abs(velocity) * (isMobile ? 6 : 9) * scale + cobbleWave, -1.5, 2.0);
+
+  // Tail/brake lamps brighten when reversing (scrolling up) or resting at start/archway
+  const brakeBoost = velocity < -0.004 ? 0.34 : speedMag < 0.08 && (p < 0.06 || p > 0.94) ? 0.16 : 0;
+  const lampIntensity = clamp(0.45 + brakeBoost + speedMag * 0.2, 0.35, 0.95);
+
+  // Warm golden archway rim glow intensifies as car nears the illuminated palace gate
+  const archGlowOpacity = lerp(0.18, 0.72, smoothstep(0.35, 0.98, p));
+
+  // Keep car warmly visible inside the archway at p=1 (no jarring disappearance)
+  const opacity = p < 0.88 ? 1 : lerp(1, 0.84, (p - 0.88) / 0.12);
+
+  return {
+    imgX,
+    imgY,
+    scale,
+    turnRollDeg: Object.is(turnRollDeg, -0) ? 0 : turnRollDeg,
+    turnYawDeg: Object.is(turnYawDeg, -0) ? 0 : turnYawDeg,
+    pitchDeg,
+    suspensionY,
+    lampIntensity,
+    archGlowOpacity,
+    shadowScale: clamp(scale, 0.18, 1),
+    shadowOpacity: lerp(0.86, 0.42, u),
+    opacity,
+  };
+}
+
+/**
+ * Symmetric bidirectional glide for the lightweight vintage divider cars.
+ */
+export function computeDividerCarOffset(
+  progress: number,
+  direction: 1 | -1,
+  travelPx: number
+): number {
+  const p = clamp(progress, 0, 1);
+  const centered = (easeInOutSine(p) - 0.5) * 2;
+  return centered * travelPx * direction;
+}
+
+export function formatCountdownParts(targetMs: number, nowMs: number): CountdownParts {
+  const diff = Math.max(0, targetMs - nowMs);
+  const days = Math.floor(diff / 86_400_000);
+  const hours = Math.floor((diff % 86_400_000) / 3_600_000);
+  const mins = Math.floor((diff % 3_600_000) / 60_000);
+  const secs = Math.floor((diff % 60_000) / 1_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    days: pad(days),
+    hours: pad(hours),
+    mins: pad(mins),
+    secs: pad(secs),
+  };
+}
+
+export function buildEventIcs(ev: CalendarEventSpec, hashtag = '#NiUturn'): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = (iso: string) => {
+    const d = new Date(iso);
+    return (
+      d.getUTCFullYear() +
+      pad(d.getUTCMonth() + 1) +
+      pad(d.getUTCDate()) +
+      'T' +
+      pad(d.getUTCHours()) +
+      pad(d.getUTCMinutes()) +
+      pad(d.getUTCSeconds()) +
+      'Z'
+    );
+  };
+  const esc = (t: string) =>
+    String(t)
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\n/g, '\\n');
 
   return [
     'BEGIN:VCALENDAR',
@@ -217,12 +304,12 @@ export function buildEventIcs(event: CalendarEventInput): string {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:${event.id}@niuturn.in`,
-    `DTSTART:${toIcsUtcStamp(event.startIso)}`,
-    `DTEND:${toIcsUtcStamp(event.endIso)}`,
-    `SUMMARY:${escapeIcs(event.title)}`,
-    `LOCATION:${escapeIcs(event.location)}`,
-    `DESCRIPTION:${escapeIcs(event.description)}`,
+    `UID:${ev.id}-2027@niuturn.in`,
+    `DTSTART:${stamp(ev.startIso)}`,
+    `DTEND:${stamp(ev.endIso)}`,
+    `SUMMARY:${esc(`${ev.name} — Niraalii & Uttkarsh`)}`,
+    `LOCATION:${esc(ev.venueName)}`,
+    `DESCRIPTION:${esc(`${ev.venueNote} Attire: ${ev.attire}. Directions: ${ev.mapUrl} ${hashtag}`)}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');

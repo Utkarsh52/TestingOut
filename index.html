@@ -826,7 +826,7 @@
                 <!-- Sacred Sanskrit Invocation & Ganesha Motif -->
                 <div data-reveal>
                     <p class="font-gotu text-champagne text-base sm:text-xl tracking-wide mb-3 sm:mb-4">
-                        ॐ गणेशाय नमः ।
+                        ॐ श्री गणेशाय नमः ।
                     </p>
 
                     <div class="flex justify-center mb-5 sm:mb-8">
@@ -1745,23 +1745,25 @@
         </div>
     </dialog>
 
-    <!-- Mandatory Looping Wedding Soundtrack Host (YouTube: byxIDCn7_j4) -->
+    <!-- Mandatory Auto-Playing Looping Wedding Soundtrack (YouTube: byxIDCn7_j4) -->
     <div
         id="yt-wedding-audio-host"
         aria-hidden="true"
-        class="pointer-events-none fixed bottom-0 left-0 w-px h-px overflow-hidden opacity-[0.001]"
+        class="pointer-events-none fixed bottom-0 left-0 w-[240px] h-[135px] overflow-hidden opacity-[0.001]"
         style="z-index: -1;"
     >
-        <div id="yt-wedding-player"></div>
-    </div>
-
-    <!-- Subtle Autoplay-Blocked Whisper (Only appears if browser blocks unmuted autoplay on load; vanishes on any tap) -->
-    <div
-        id="music-autoplay-prompt"
-        aria-live="polite"
-        class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#162231]/92 border border-champagne/40 text-champagne font-manrope text-[11px] uppercase tracking-[0.18em] shadow-2xl pointer-events-none whitespace-nowrap transition-opacity duration-300"
-    >
-        Tap anywhere to play wedding music &nbsp;&#9834;
+        <iframe
+            id="yt-wedding-player"
+            width="240"
+            height="135"
+            title="Wedding Soundtrack"
+            src="https://www.youtube.com/embed/byxIDCn7_j4?autoplay=1&mute=0&loop=1&playlist=byxIDCn7_j4&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&enablejsapi=1"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin"
+            frameborder="0"
+            tabindex="-1"
+            aria-hidden="true"
+        ></iframe>
     </div>
 
     <!-- Self-Contained Production-Safe Runtime Script -->
@@ -2762,203 +2764,120 @@
         /* =====================================================================
            MANDATORY IMMEDIATE WEDDING SOUNDTRACK (YouTube: byxIDCn7_j4)
            Starts immediately on load using official YT.Player API.
-           If the browser strictly blocks unmuted autoplay on initial load,
-           pre-buffers muted playback and unlocks full sound on the first tap.
+           Starts immediately unmuted via static allow="autoplay" iframe;
+           never mutes while buffering and never shows a tap prompt.
         ===================================================================== */
         function initMandatoryWeddingMusic() {
             var VIDEO_ID = 'byxIDCn7_j4';
-            var mountEl = document.getElementById('yt-wedding-player');
-            var promptEl = document.getElementById('music-autoplay-prompt');
-            if (!mountEl) return;
+            var iframe = document.getElementById('yt-wedding-player');
+            if (!iframe) return;
 
-            var ytPlayer = null;
             var playerReady = false;
-            var unlockedAudible = false;
-            var pendingGestureUnlock = false;
-            var promptTimer = null;
+            var currentState = -1;
+            var isMuted = false;
+            var audibleConfirmed = false;
 
-            function hidePrompt() {
-                if (promptTimer) {
-                    window.clearTimeout(promptTimer);
-                    promptTimer = null;
-                }
-                if (promptEl) {
-                    promptEl.classList.add('hidden');
-                }
-            }
-
-            function showPromptIfBlocked() {
-                if (unlockedAudible || !promptEl) return;
-                promptEl.classList.remove('hidden');
-            }
-
-            function syncState(stateCode) {
-                var muted = false;
-                try {
-                    if (ytPlayer && typeof ytPlayer.isMuted === 'function') muted = Boolean(ytPlayer.isMuted());
-                } catch (err) {}
+            function syncState() {
                 window.__weddingMusicState = {
                     videoId: VIDEO_ID,
                     ready: playerReady,
-                    state: typeof stateCode === 'number' ? stateCode : -1,
-                    muted: muted,
-                    unlockedAudible: unlockedAudible
+                    state: currentState,
+                    muted: isMuted,
+                    audibleConfirmed: audibleConfirmed
                 };
             }
 
-            function checkAudiblePlaying() {
-                if (!ytPlayer || !playerReady) return false;
+            function postToPlayer(payload) {
                 try {
-                    var st = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
-                    var muted = ytPlayer.isMuted ? ytPlayer.isMuted() : true;
-                    if (st === 1 && !muted) {
-                        unlockedAudible = true;
-                        hidePrompt();
-                        removeGestureListeners();
-                        return true;
+                    if (iframe.contentWindow) {
+                        iframe.contentWindow.postMessage(JSON.stringify(payload), '*');
                     }
                 } catch (err) {}
-                return false;
             }
 
-            function unlockWithSound() {
-                pendingGestureUnlock = true;
-                if (!ytPlayer || !playerReady) return;
+            function sendCommand(func, args) {
+                postToPlayer({ event: 'command', func: func, args: args || [] });
+            }
+
+            function subscribeListening() {
+                postToPlayer({ event: 'listening', id: 1, channel: 'widget' });
+            }
+
+            function triggerAudiblePlay() {
+                subscribeListening();
+                sendCommand('unMute', []);
+                sendCommand('setVolume', [95]);
+                sendCommand('playVideo', []);
+            }
+
+            // Listen for YouTube player state updates
+            window.addEventListener('message', function (ev) {
+                if (!ev || typeof ev.data !== 'string') return;
+                if (!/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/i.test(ev.origin)) return;
                 try {
-                    ytPlayer.unMute();
-                    ytPlayer.setVolume(90);
-                    ytPlayer.playVideo();
+                    var msg = JSON.parse(ev.data);
+                    if (msg.event === 'onReady') {
+                        playerReady = true;
+                        triggerAudiblePlay();
+                    } else if (msg.event === 'infoDelivery' && msg.info) {
+                        if (typeof msg.info.muted === 'boolean') {
+                            isMuted = msg.info.muted;
+                        }
+                        if (typeof msg.info.playerState === 'number') {
+                            currentState = msg.info.playerState;
+                            if (currentState === 0) {
+                                sendCommand('seekTo', [0, true]);
+                                sendCommand('playVideo', []);
+                            } else if (currentState === 1 && !isMuted) {
+                                audibleConfirmed = true;
+                                removeFallbackListeners();
+                            }
+                        }
+                    }
+                    syncState();
                 } catch (err) {}
+            });
+
+            // Immediately request playback as soon as iframe finishes loading & during initial load window
+            iframe.addEventListener('load', function () {
+                playerReady = true;
+                triggerAudiblePlay();
                 window.setTimeout(function () {
-                    if (checkAudiblePlaying()) {
-                        syncState(1);
-                    }
-                }, 180);
-            }
+                    if (!audibleConfirmed) triggerAudiblePlay();
+                }, 400);
+                window.setTimeout(function () {
+                    if (!audibleConfirmed) triggerAudiblePlay();
+                }, 1200);
+                syncState();
+            });
 
-            var gestureEvents = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'];
-            function onUserGesture() {
-                unlockWithSound();
-            }
-            function removeGestureListeners() {
-                for (var i = 0; i < gestureEvents.length; i++) {
-                    window.removeEventListener(gestureEvents[i], onUserGesture, true);
+            // Also kick off immediately in case iframe already loaded before script ran
+            triggerAudiblePlay();
+
+            // Silent background safeguard if a mobile browser's strict OS autoplay policy held playback
+            var fallbackEvents = ['pointerdown', 'touchstart', 'click', 'keydown'];
+            function onSilentGesture() {
+                if (!audibleConfirmed) {
+                    triggerAudiblePlay();
                 }
             }
-            for (var i = 0; i < gestureEvents.length; i++) {
-                window.addEventListener(gestureEvents[i], onUserGesture, { capture: true, passive: true });
+            function removeFallbackListeners() {
+                for (var i = 0; i < fallbackEvents.length; i++) {
+                    window.removeEventListener(fallbackEvents[i], onSilentGesture, true);
+                }
+            }
+            for (var i = 0; i < fallbackEvents.length; i++) {
+                window.addEventListener(fallbackEvents[i], onSilentGesture, { capture: true, passive: true });
             }
 
-            // Resume automatically if guest switches back to this tab
+            // Keep music playing seamlessly if guest returns to this tab
             document.addEventListener('visibilitychange', function () {
-                if (!document.hidden && ytPlayer && playerReady) {
-                    try {
-                        ytPlayer.unMute();
-                        ytPlayer.setVolume(90);
-                        ytPlayer.playVideo();
-                    } catch (err) {}
+                if (!document.hidden) {
+                    triggerAudiblePlay();
                 }
             });
 
-            function createPlayer() {
-                if (!window.YT || !window.YT.Player || ytPlayer) return;
-
-                var playerVars = {
-                    autoplay: 1,
-                    mute: 0,
-                    loop: 1,
-                    playlist: VIDEO_ID,
-                    controls: 0,
-                    disablekb: 1,
-                    fs: 0,
-                    iv_load_policy: 3,
-                    modestbranding: 1,
-                    playsinline: 1,
-                    rel: 0,
-                    enablejsapi: 1
-                };
-                if (window.location && /^https?:$/i.test(window.location.protocol) && window.location.origin) {
-                    playerVars.origin = window.location.origin;
-                }
-
-                ytPlayer = new window.YT.Player('yt-wedding-player', {
-                    width: '240',
-                    height: '135',
-                    videoId: VIDEO_ID,
-                    playerVars: playerVars,
-                    events: {
-                        onReady: function (e) {
-                            playerReady = true;
-                            try {
-                                var ifr = e.target.getIframe && e.target.getIframe();
-                                if (ifr) {
-                                    ifr.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
-                                    ifr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-                                    ifr.setAttribute('tabindex', '-1');
-                                    ifr.setAttribute('aria-hidden', 'true');
-                                }
-                            } catch (err) {}
-
-                            // Attempt immediate unmuted playback right on load
-                            try {
-                                e.target.unMute();
-                                e.target.setVolume(90);
-                                e.target.playVideo();
-                            } catch (err) {}
-
-                            // Check shortly after load: if browser blocked unmuted autoplay,
-                            // pre-roll muted stream & reveal subtle tap-anywhere whisper
-                            promptTimer = window.setTimeout(function () {
-                                if (checkAudiblePlaying()) {
-                                    syncState(1);
-                                    return;
-                                }
-                                if (pendingGestureUnlock) {
-                                    unlockWithSound();
-                                }
-                                try {
-                                    e.target.mute();
-                                    e.target.playVideo();
-                                } catch (err) {}
-                                showPromptIfBlocked();
-                                syncState(e.target.getPlayerState ? e.target.getPlayerState() : -1);
-                            }, 850);
-
-                            syncState(e.target.getPlayerState ? e.target.getPlayerState() : -1);
-                        },
-                        onStateChange: function (e) {
-                            var st = e.data;
-                            if (st === 0) {
-                                // Seamless continuous loop
-                                try {
-                                    e.target.seekTo(0, true);
-                                    e.target.playVideo();
-                                } catch (err) {}
-                            } else if (st === 1) {
-                                checkAudiblePlaying();
-                            }
-                            syncState(st);
-                        }
-                    }
-                });
-            }
-
-            var prevReady = window.onYouTubeIframeAPIReady;
-            window.onYouTubeIframeAPIReady = function () {
-                if (typeof prevReady === 'function') prevReady();
-                createPlayer();
-            };
-
-            if (window.YT && window.YT.Player) {
-                createPlayer();
-            } else if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
-                var tag = document.createElement('script');
-                tag.src = 'https://www.youtube.com/iframe_api';
-                tag.async = true;
-                document.head.appendChild(tag);
-            }
-
-            syncState(-1);
+            syncState();
         }
 
         function boot() {

@@ -3,6 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <!-- Priority Preconnects for Instant Wedding Soundtrack & Fonts -->
+    <link rel="preconnect" href="https://www.youtube.com" crossorigin>
+    <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
+    <link rel="preconnect" href="https://s.ytimg.com" crossorigin>
+    <link rel="preconnect" href="https://www.google.com" crossorigin>
+    <link rel="dns-prefetch" href="https://googlevideo.com">
     <title>Niraalii &amp; Uttkarsh — Wedding Invitation (10th &amp; 11th Feb 2027, New Delhi)</title>
     <meta name="description" content="You are warmly invited to join us in New Delhi on 10th &amp; 11th February 2027 to celebrate the wedding of Niraalii &amp; Uttkarsh (#NiUturn). View wedding celebrations, venues, directions, and our gallery.">
     <link rel="canonical" href="https://niuturn.in/">
@@ -547,6 +553,125 @@
 </head>
 <body class="antialiased selection:bg-champagne selection:text-twilightdeep">
 
+    <!-- Mandatory Instant-Start Looping Wedding Soundtrack (First in DOM + High Fetch Priority) -->
+    <div
+        id="yt-wedding-audio-host"
+        aria-hidden="true"
+        class="pointer-events-none fixed bottom-0 left-0 w-[240px] h-[135px] overflow-hidden opacity-[0.001]"
+        style="z-index: -1;"
+    >
+        <iframe
+            id="yt-wedding-player"
+            width="240"
+            height="135"
+            title="Wedding Soundtrack"
+            fetchpriority="high"
+            src="https://www.youtube.com/embed/byxIDCn7_j4?autoplay=1&mute=0&loop=1&playlist=byxIDCn7_j4&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&vq=small&enablejsapi=1"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            referrerpolicy="strict-origin-when-cross-origin"
+            frameborder="0"
+            tabindex="-1"
+            aria-hidden="true"
+        ></iframe>
+    </div>
+    <script>
+    (function () {
+        var VIDEO_ID = 'byxIDCn7_j4';
+        var iframe = document.getElementById('yt-wedding-player');
+        if (!iframe) return;
+
+        var playerReady = false;
+        var currentState = -1;
+        var isMuted = false;
+        var audibleConfirmed = false;
+
+        function syncState() {
+            window.__weddingMusicState = {
+                videoId: VIDEO_ID,
+                ready: playerReady,
+                state: currentState,
+                muted: isMuted,
+                audibleConfirmed: audibleConfirmed
+            };
+        }
+
+        function postToPlayer(payload) {
+            try {
+                if (iframe.contentWindow) {
+                    iframe.contentWindow.postMessage(JSON.stringify(payload), '*');
+                }
+            } catch (err) {}
+        }
+
+        function sendCommand(func, args) {
+            postToPlayer({ event: 'command', func: func, args: args || [] });
+        }
+
+        function triggerAudiblePlay() {
+            postToPlayer({ event: 'listening', id: 1, channel: 'widget' });
+            sendCommand('setPlaybackQuality', ['small']);
+            sendCommand('unMute', []);
+            sendCommand('setVolume', [95]);
+            sendCommand('playVideo', []);
+        }
+
+        window.addEventListener('message', function (ev) {
+            if (!ev || typeof ev.data !== 'string') return;
+            if (!/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/i.test(ev.origin)) return;
+            try {
+                var msg = JSON.parse(ev.data);
+                if (msg.event === 'onReady') {
+                    playerReady = true;
+                    triggerAudiblePlay();
+                } else if (msg.event === 'infoDelivery' && msg.info) {
+                    if (typeof msg.info.muted === 'boolean') isMuted = msg.info.muted;
+                    if (typeof msg.info.playerState === 'number') {
+                        currentState = msg.info.playerState;
+                        if (currentState === 0) {
+                            sendCommand('seekTo', [0, true]);
+                            sendCommand('playVideo', []);
+                        } else if (currentState === 1 && !isMuted) {
+                            audibleConfirmed = true;
+                            removeFallbackListeners();
+                        }
+                    }
+                }
+                syncState();
+            } catch (err) {}
+        });
+
+        iframe.addEventListener('load', function () {
+            playerReady = true;
+            triggerAudiblePlay();
+            window.setTimeout(function () { if (!audibleConfirmed) triggerAudiblePlay(); }, 150);
+            window.setTimeout(function () { if (!audibleConfirmed) triggerAudiblePlay(); }, 500);
+            window.setTimeout(function () { if (!audibleConfirmed) triggerAudiblePlay(); }, 1100);
+            syncState();
+        });
+
+        triggerAudiblePlay();
+
+        var fallbackEvents = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'];
+        function onSilentGesture() {
+            if (!audibleConfirmed) triggerAudiblePlay();
+        }
+        function removeFallbackListeners() {
+            for (var i = 0; i < fallbackEvents.length; i++) {
+                window.removeEventListener(fallbackEvents[i], onSilentGesture, true);
+            }
+        }
+        for (var i = 0; i < fallbackEvents.length; i++) {
+            window.addEventListener(fallbackEvents[i], onSilentGesture, { capture: true, passive: true });
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) triggerAudiblePlay();
+        });
+
+        syncState();
+    })();
+    </script>
+
     <!-- Toast Notification Container -->
     <div id="toast-root" class="fixed bottom-5 right-4 sm:right-5 left-4 sm:left-auto z-50 pointer-events-none flex flex-col items-center sm:items-end gap-2 sm:max-w-xs"></div>
 
@@ -648,7 +773,7 @@
                     <div data-lantern-depth="0.85" class="motion-layer absolute left-[2%] sm:left-[7%] top-[10%] sm:top-[11%] w-8 sm:w-20 md:w-24">
                         <div class="hero-rise" style="animation-delay: 0.08s;">
                             <img
-                                src="./src/assets/images/lantern_saffron.png"
+                                src="./src/assets/images/lantern_saffron.webp"
                                 alt=""
                                 referrerPolicy="no-referrer"
                                 decoding="async"
@@ -660,7 +785,7 @@
                     <div data-lantern-depth="0.55" class="motion-layer absolute left-[6%] sm:left-[21%] top-[32%] sm:top-[24%] w-6 sm:w-12 md:w-14 opacity-90">
                         <div class="hero-rise" style="animation-delay: 0.2s;">
                             <img
-                                src="./src/assets/images/lantern_crimson.png"
+                                src="./src/assets/images/lantern_crimson.webp"
                                 alt=""
                                 referrerPolicy="no-referrer"
                                 decoding="async"
@@ -672,7 +797,7 @@
                     <div data-lantern-depth="0.8" class="motion-layer absolute right-[2%] sm:right-[8%] top-[15%] sm:top-[12%] w-8 sm:w-20 md:w-24">
                         <div class="hero-rise" style="animation-delay: 0.14s;">
                             <img
-                                src="./src/assets/images/lantern_ochre.png"
+                                src="./src/assets/images/lantern_ochre.webp"
                                 alt=""
                                 referrerPolicy="no-referrer"
                                 decoding="async"
@@ -684,7 +809,7 @@
                     <div data-lantern-depth="0.6" class="motion-layer absolute right-[7%] sm:right-[19%] top-[35%] sm:top-[30%] w-6 sm:w-14 md:w-16">
                         <div class="hero-rise" style="animation-delay: 0.28s;">
                             <img
-                                src="./src/assets/images/lantern_crimson.png"
+                                src="./src/assets/images/lantern_crimson.webp"
                                 alt=""
                                 referrerPolicy="no-referrer"
                                 decoding="async"
@@ -696,7 +821,7 @@
                     <div data-lantern-depth="0.45" class="motion-layer hidden sm:block absolute left-[12%] top-[39%] w-11 md:w-12 opacity-85">
                         <div class="hero-rise" style="animation-delay: 0.34s;">
                             <img
-                                src="./src/assets/images/lantern_saffron.png"
+                                src="./src/assets/images/lantern_saffron.webp"
                                 alt=""
                                 referrerPolicy="no-referrer"
                                 decoding="async"
@@ -753,7 +878,7 @@
                             ></div>
 
                             <img
-                                src="./src/assets/images/twilight_sapphire_car_transparent.png"
+                                src="./src/assets/images/twilight_sapphire_car_transparent.webp"
                                 alt="Twilight midnight sapphire dark-blue vintage wedding convertible adorned with blush roses and lantern-lit gold highlights carrying the groom in ivory-white and blush sherwani and bride in light pink and ivory lehenga"
                                 referrerPolicy="no-referrer"
                                 loading="eager"
@@ -927,10 +1052,11 @@
                                             <ellipse class="event-petal-b" cx="22" cy="64" rx="3.2" ry="1.8" fill="#FACC15" fill-opacity="0.78" style="animation-delay: 0.9s;"/>
                                         </svg>
                                         <img
-                                            src="./src/assets/images/event_haldi_couple.png"
+                                            src="./src/assets/images/event_haldi_couple.webp"
                                             alt=""
                                             referrerPolicy="no-referrer"
                                             loading="eager"
+                                            fetchpriority="low"
                                             decoding="async"
                                             class="event-anim-float relative z-10 w-full h-full object-contain mix-blend-multiply"
                                         />
@@ -1215,6 +1341,7 @@
                                         alt="Black and white portrait of Niraalii and Uttkarsh gazing at each other holding hands"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="w-full h-full object-cover object-center"
                                     />
@@ -1227,6 +1354,7 @@
                                         alt="Niraalii and Uttkarsh smiling warmly together in rose pink lehenga and ivory sherwani"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="w-full h-full object-cover object-center"
                                     />
@@ -1239,6 +1367,7 @@
                                         alt="Niraalii and Uttkarsh holding hands walking through sparklers and low clouds"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="w-full h-full object-cover object-center"
                                     />
@@ -1251,6 +1380,7 @@
                                         alt="Niraalii and Uttkarsh sharing a quiet forehead-to-forehead embrace before ivory drapes"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="h-full w-auto max-w-full object-contain rounded-lg border border-champagne/25"
                                     />
@@ -1263,6 +1393,7 @@
                                         alt="Niraalii and Uttkarsh exchanging rings beneath white floral arches and crystal chandeliers with #NiUturn sign"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="w-full h-full object-cover object-center"
                                     />
@@ -1275,6 +1406,7 @@
                                         alt="Black and white editorial portrait of Niraalii and Uttkarsh holding hands beneath dramatic light"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="w-full h-full object-cover object-center"
                                     />
@@ -1287,6 +1419,7 @@
                                         alt="Niraalii and Uttkarsh strolling hand in hand at night past an illuminated lattice wall"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="h-full w-auto max-w-full object-contain rounded-lg border border-champagne/25"
                                     />
@@ -1299,6 +1432,7 @@
                                         alt="Niraalii and Uttkarsh cutting their celebration cake surrounded by rose petals and sparklers"
                                         referrerPolicy="no-referrer"
                                         loading="eager"
+                                        fetchpriority="low"
                                         decoding="async"
                                         class="w-full h-full object-cover object-center"
                                     />
@@ -1369,28 +1503,28 @@
                         class="no-scrollbar mt-4 flex items-center justify-start sm:justify-center gap-2 overflow-x-auto px-1 py-1.5"
                     >
                         <button type="button" data-gallery-thumb="0" aria-label="Show photo 1 of 8" aria-pressed="true" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-inknavy opacity-100 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_01.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover" />
+                            <img src="./src/assets/images/gallery_01.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover" />
                         </button>
                         <button type="button" data-gallery-thumb="1" aria-label="Show photo 2 of 8" aria-pressed="false" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-transparent opacity-55 hover:opacity-85 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_02.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover" />
+                            <img src="./src/assets/images/gallery_02.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover" />
                         </button>
                         <button type="button" data-gallery-thumb="2" aria-label="Show photo 3 of 8" aria-pressed="false" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-transparent opacity-55 hover:opacity-85 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_03.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover" />
+                            <img src="./src/assets/images/gallery_03.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover" />
                         </button>
                         <button type="button" data-gallery-thumb="3" aria-label="Show photo 4 of 8" aria-pressed="false" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-transparent opacity-55 hover:opacity-85 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_04.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover object-top" />
+                            <img src="./src/assets/images/gallery_04.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover object-top" />
                         </button>
                         <button type="button" data-gallery-thumb="4" aria-label="Show photo 5 of 8" aria-pressed="false" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-transparent opacity-55 hover:opacity-85 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_05.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover" />
+                            <img src="./src/assets/images/gallery_05.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover" />
                         </button>
                         <button type="button" data-gallery-thumb="5" aria-label="Show photo 6 of 8" aria-pressed="false" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-transparent opacity-55 hover:opacity-85 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_06.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover" />
+                            <img src="./src/assets/images/gallery_06.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover" />
                         </button>
                         <button type="button" data-gallery-thumb="6" aria-label="Show photo 7 of 8" aria-pressed="false" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-transparent opacity-55 hover:opacity-85 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_07.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover object-top" />
+                            <img src="./src/assets/images/gallery_07.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover object-top" />
                         </button>
                         <button type="button" data-gallery-thumb="7" aria-label="Show photo 8 of 8" aria-pressed="false" class="shrink-0 w-14 h-11 sm:w-16 sm:h-12 rounded-lg overflow-hidden border-2 border-transparent opacity-55 hover:opacity-85 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inknavy">
-                            <img src="./src/assets/images/gallery_08.jpg" alt="" loading="eager" decoding="async" class="w-full h-full object-cover" />
+                            <img src="./src/assets/images/gallery_08.jpg" alt="" loading="eager" fetchpriority="low" decoding="async" class="w-full h-full object-cover" />
                         </button>
                     </div>
                 </div>
@@ -1524,16 +1658,16 @@
                 <!-- Ambient Sky Lanterns Behind Countdown Text (Matching Top Hero) -->
                 <div id="footer-lanterns-layer" class="pointer-events-none absolute inset-0 z-10 overflow-hidden opacity-75 sm:opacity-95" aria-hidden="true">
                     <div data-footer-lantern-depth="0.8" class="motion-layer absolute left-[3%] sm:left-[8%] top-[12%] sm:top-[13%] w-8 sm:w-20 md:w-22">
-                        <img src="./src/assets/images/lantern_saffron.png" alt="" referrerPolicy="no-referrer" decoding="async" class="lantern-sway-a w-full h-auto object-contain" onerror="this.style.display='none'" />
+                        <img src="./src/assets/images/lantern_saffron.webp" alt="" referrerPolicy="no-referrer" fetchpriority="low" decoding="async" class="lantern-sway-a w-full h-auto object-contain" onerror="this.style.display='none'" />
                     </div>
                     <div data-footer-lantern-depth="0.55" class="motion-layer absolute left-[8%] sm:left-[22%] top-[33%] sm:top-[26%] w-6 sm:w-12 md:w-14 opacity-90">
-                        <img src="./src/assets/images/lantern_crimson.png" alt="" referrerPolicy="no-referrer" decoding="async" class="lantern-sway-b w-full h-auto object-contain" onerror="this.style.display='none'" />
+                        <img src="./src/assets/images/lantern_crimson.webp" alt="" referrerPolicy="no-referrer" fetchpriority="low" decoding="async" class="lantern-sway-b w-full h-auto object-contain" onerror="this.style.display='none'" />
                     </div>
                     <div data-footer-lantern-depth="0.78" class="motion-layer absolute right-[3%] sm:right-[9%] top-[14%] sm:top-[12%] w-8 sm:w-20 md:w-22">
-                        <img src="./src/assets/images/lantern_ochre.png" alt="" referrerPolicy="no-referrer" decoding="async" class="lantern-sway-b w-full h-auto object-contain" onerror="this.style.display='none'" />
+                        <img src="./src/assets/images/lantern_ochre.webp" alt="" referrerPolicy="no-referrer" fetchpriority="low" decoding="async" class="lantern-sway-b w-full h-auto object-contain" onerror="this.style.display='none'" />
                     </div>
                     <div data-footer-lantern-depth="0.58" class="motion-layer absolute right-[8%] sm:right-[20%] top-[34%] sm:top-[30%] w-6 sm:w-14 md:w-16">
-                        <img src="./src/assets/images/lantern_crimson.png" alt="" referrerPolicy="no-referrer" decoding="async" class="lantern-sway-a w-full h-auto object-contain" onerror="this.style.display='none'" />
+                        <img src="./src/assets/images/lantern_crimson.webp" alt="" referrerPolicy="no-referrer" fetchpriority="low" decoding="async" class="lantern-sway-a w-full h-auto object-contain" onerror="this.style.display='none'" />
                     </div>
                 </div>
 
@@ -1582,10 +1716,11 @@
                         ></div>
 
                         <img
-                            src="./src/assets/images/twilight_sapphire_car_transparent.png"
+                            src="./src/assets/images/twilight_sapphire_car_transparent.webp"
                             alt="Twilight midnight sapphire dark-blue vintage wedding convertible adorned with blush roses and lantern-lit gold highlights carrying the groom in ivory-white and blush sherwani and bride in light pink and ivory lehenga"
                             referrerPolicy="no-referrer"
                             loading="eager"
+                            fetchpriority="low"
                             decoding="async"
                             class="relative z-10 w-full h-auto object-contain"
                             onerror="this.style.display='none'"
@@ -1744,27 +1879,6 @@
             </div>
         </div>
     </dialog>
-
-    <!-- Mandatory Auto-Playing Looping Wedding Soundtrack (YouTube: byxIDCn7_j4) -->
-    <div
-        id="yt-wedding-audio-host"
-        aria-hidden="true"
-        class="pointer-events-none fixed bottom-0 left-0 w-[240px] h-[135px] overflow-hidden opacity-[0.001]"
-        style="z-index: -1;"
-    >
-        <iframe
-            id="yt-wedding-player"
-            width="240"
-            height="135"
-            title="Wedding Soundtrack"
-            src="https://www.youtube.com/embed/byxIDCn7_j4?autoplay=1&mute=0&loop=1&playlist=byxIDCn7_j4&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&enablejsapi=1"
-            allow="autoplay; encrypted-media; picture-in-picture"
-            referrerpolicy="strict-origin-when-cross-origin"
-            frameborder="0"
-            tabindex="-1"
-            aria-hidden="true"
-        ></iframe>
-    </div>
 
     <!-- Self-Contained Production-Safe Runtime Script -->
     <script>
@@ -2761,125 +2875,6 @@
             if (copyBtn) copyBtn.addEventListener('click', copyHashtag);
         }
 
-        /* =====================================================================
-           MANDATORY IMMEDIATE WEDDING SOUNDTRACK (YouTube: byxIDCn7_j4)
-           Starts immediately on load using official YT.Player API.
-           Starts immediately unmuted via static allow="autoplay" iframe;
-           never mutes while buffering and never shows a tap prompt.
-        ===================================================================== */
-        function initMandatoryWeddingMusic() {
-            var VIDEO_ID = 'byxIDCn7_j4';
-            var iframe = document.getElementById('yt-wedding-player');
-            if (!iframe) return;
-
-            var playerReady = false;
-            var currentState = -1;
-            var isMuted = false;
-            var audibleConfirmed = false;
-
-            function syncState() {
-                window.__weddingMusicState = {
-                    videoId: VIDEO_ID,
-                    ready: playerReady,
-                    state: currentState,
-                    muted: isMuted,
-                    audibleConfirmed: audibleConfirmed
-                };
-            }
-
-            function postToPlayer(payload) {
-                try {
-                    if (iframe.contentWindow) {
-                        iframe.contentWindow.postMessage(JSON.stringify(payload), '*');
-                    }
-                } catch (err) {}
-            }
-
-            function sendCommand(func, args) {
-                postToPlayer({ event: 'command', func: func, args: args || [] });
-            }
-
-            function subscribeListening() {
-                postToPlayer({ event: 'listening', id: 1, channel: 'widget' });
-            }
-
-            function triggerAudiblePlay() {
-                subscribeListening();
-                sendCommand('unMute', []);
-                sendCommand('setVolume', [95]);
-                sendCommand('playVideo', []);
-            }
-
-            // Listen for YouTube player state updates
-            window.addEventListener('message', function (ev) {
-                if (!ev || typeof ev.data !== 'string') return;
-                if (!/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/i.test(ev.origin)) return;
-                try {
-                    var msg = JSON.parse(ev.data);
-                    if (msg.event === 'onReady') {
-                        playerReady = true;
-                        triggerAudiblePlay();
-                    } else if (msg.event === 'infoDelivery' && msg.info) {
-                        if (typeof msg.info.muted === 'boolean') {
-                            isMuted = msg.info.muted;
-                        }
-                        if (typeof msg.info.playerState === 'number') {
-                            currentState = msg.info.playerState;
-                            if (currentState === 0) {
-                                sendCommand('seekTo', [0, true]);
-                                sendCommand('playVideo', []);
-                            } else if (currentState === 1 && !isMuted) {
-                                audibleConfirmed = true;
-                                removeFallbackListeners();
-                            }
-                        }
-                    }
-                    syncState();
-                } catch (err) {}
-            });
-
-            // Immediately request playback as soon as iframe finishes loading & during initial load window
-            iframe.addEventListener('load', function () {
-                playerReady = true;
-                triggerAudiblePlay();
-                window.setTimeout(function () {
-                    if (!audibleConfirmed) triggerAudiblePlay();
-                }, 400);
-                window.setTimeout(function () {
-                    if (!audibleConfirmed) triggerAudiblePlay();
-                }, 1200);
-                syncState();
-            });
-
-            // Also kick off immediately in case iframe already loaded before script ran
-            triggerAudiblePlay();
-
-            // Silent background safeguard if a mobile browser's strict OS autoplay policy held playback
-            var fallbackEvents = ['pointerdown', 'touchstart', 'click', 'keydown'];
-            function onSilentGesture() {
-                if (!audibleConfirmed) {
-                    triggerAudiblePlay();
-                }
-            }
-            function removeFallbackListeners() {
-                for (var i = 0; i < fallbackEvents.length; i++) {
-                    window.removeEventListener(fallbackEvents[i], onSilentGesture, true);
-                }
-            }
-            for (var i = 0; i < fallbackEvents.length; i++) {
-                window.addEventListener(fallbackEvents[i], onSilentGesture, { capture: true, passive: true });
-            }
-
-            // Keep music playing seamlessly if guest returns to this tab
-            document.addEventListener('visibilitychange', function () {
-                if (!document.hidden) {
-                    triggerAudiblePlay();
-                }
-            });
-
-            syncState();
-        }
-
         function boot() {
             initMotionAndScrollController();
             initScrollReveals();
@@ -2888,7 +2883,6 @@
             initGallery();
             initCountdown();
             initDetailsActions();
-            initMandatoryWeddingMusic();
         }
 
         if (document.readyState === 'loading') {

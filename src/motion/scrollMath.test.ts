@@ -117,7 +117,7 @@ test('buildEventIcs emits valid VCALENDAR payload with exact Delhi venue and 11 
     venueName: "Annexe Lawn: AAI Officer's Institute, Safdarjung, New Delhi",
     venueNote: 'Daytime ceremonial wedding, Baraat welcome, and sacred Pheras.',
     attire: 'Sunlit Pastel & Ivory Heritage',
-    mapUrl: 'https://goo.gl/maps/sHvCMHGKZrzvmror8?g_st=aw',
+    mapUrl: 'https://maps.app.goo.gl/RYYAmgnaayQ5aca78',
     startIso: '2027-02-11T11:00:00+05:30',
     endIso: '2027-02-11T15:30:00+05:30',
   });

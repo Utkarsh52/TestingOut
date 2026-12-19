@@ -101,7 +101,7 @@ export const WEDDING_EVENTS: WeddingEvent[] = [
     city: 'Nagpur',
     timeLabel: '7:00 PM',
     attire: 'Formal heritage & black-tie festive elegance',
-    venueNote: 'Rajwada Palace, Sukhrawari Lake, Nagpur — An evening of blessings, dinner, and celebration.',
+    venueNote: 'Rajwada Palace, Near Shukrawari Lake, Nagpur — An evening of blessings, dinner, and celebration.',
     mapQuery: 'https://maps.app.goo.gl/KBadYSJm6oTbsUSF9?g_st=ic',
     startIso: '2027-02-14T19:00:00+05:30',
     endIso: '2027-02-14T23:30:00+05:30',
